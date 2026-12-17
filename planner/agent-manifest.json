@@ -20,7 +20,7 @@
     "mock": false,
     "byok_router": "https://api.otari.ai/api/v1"
   },
-  "allowed_peers": ["http://localhost:8082", "http://localhost:8083"],
+  "allowed_peers": ["https://ap-study-desk-calculus.vercel.app", "https://ap-study-desk-physics1.vercel.app"],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],

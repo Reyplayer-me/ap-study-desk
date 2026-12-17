@@ -3,7 +3,7 @@
 // sites on this machine with serve_site.mjs.
 export class Config {
   static DESKS = {
-    "calculus": {name: "AP Calculus Desk", url: "http://localhost:8082/", courses: ["calculus-ab", "calculus-bc"]},
-    "physics-1": {name: "AP Physics 1 Desk", url: "http://localhost:8083/", courses: ["physics-1"]},
+    "calculus": {name: "AP Calculus Desk", url: "https://ap-study-desk-calculus.vercel.app/", courses: ["calculus-ab", "calculus-bc"]},
+    "physics-1": {name: "AP Physics 1 Desk", url: "https://ap-study-desk-physics1.vercel.app/", courses: ["physics-1"]},
   };
 }

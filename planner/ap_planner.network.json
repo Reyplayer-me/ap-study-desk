@@ -16,8 +16,8 @@
     "version": 1
   },
   "link_labels": {
-    "http://localhost:8082/calculus_desk": "AP Calculus Desk",
-    "http://localhost:8083/physics_1_desk": "AP Physics 1 Desk"
+    "https://ap-study-desk-calculus.vercel.app/calculus_desk": "AP Calculus Desk",
+    "https://ap-study-desk-physics1.vercel.app/physics_1_desk": "AP Physics 1 Desk"
   },
   "commondefs": {
     "replacement_strings": {
@@ -47,9 +47,34 @@
       },
       "instructions": "\nYou are the assistant on the {site_name} website. You help AP students pick their 2027 AP exams, find exams that share a session, and plan study weeks. The site covers exam dates, sessions and plans; practice problems and unit weights come from the course desks.\n{grounding_rules}\nHow to work:\n- Use website_set_courses, website_set_study_time and website_set_confidence only when the visitor asks. Read website_get_site_state first and again each turn: the visitor can use the page too. Report conflicts and the plan from its result, never from memory.\n- For AP Calculus AB or BC units and their exam weights, ask calculus_desk. For AP Physics 1 units and weights, ask physics_1_desk. Say what you need, such as \"list the AP Calculus BC units with exam weights\". Other courses have no desk: say so.\n- Unit weights are College Board ranges, not promises about the exam.\n{partner_rules}\n{cruse_rules}\n",
       "tools": [
-        "http://localhost:8082/calculus_desk",
-        "http://localhost:8083/physics_1_desk"
+        "website_get_site_state",
+        "website_set_courses",
+        "website_set_study_time",
+        "website_set_confidence",
+        "website_find_conflicts",
+        "https://ap-study-desk-calculus.vercel.app/calculus_desk",
+        "https://ap-study-desk-physics1.vercel.app/physics_1_desk"
       ]
+    },
+    {
+      "name": "website_get_site_state",
+      "toolbox": "website_get_site_state"
+    },
+    {
+      "name": "website_set_courses",
+      "toolbox": "website_set_courses"
+    },
+    {
+      "name": "website_set_study_time",
+      "toolbox": "website_set_study_time"
+    },
+    {
+      "name": "website_set_confidence",
+      "toolbox": "website_set_confidence"
+    },
+    {
+      "name": "website_find_conflicts",
+      "toolbox": "website_find_conflicts"
     }
   ]
 }

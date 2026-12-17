@@ -38,8 +38,8 @@
     # keyed by the exact URL in the calling agent's "tools". Delete this block if the
     # site calls no partner sites. See references/linking.md.
     "link_labels": {
-        "http://localhost:8082/calculus_desk": "AP Calculus Desk",
-        "http://localhost:8083/physics_1_desk": "AP Physics 1 Desk"
+        "https://ap-study-desk-calculus.vercel.app/calculus_desk": "AP Calculus Desk",
+        "https://ap-study-desk-physics1.vercel.app/physics_1_desk": "AP Physics 1 Desk"
     },
 
     "commondefs": {
@@ -116,8 +116,9 @@ How to work:
 """,
             # Partner sites only: each partner's exact network URL, as in link_labels.
             "tools": [
-                "http://localhost:8082/calculus_desk",
-                "http://localhost:8083/physics_1_desk"
+                "website_get_site_state", "website_set_courses", "website_set_study_time", "website_set_confidence", "website_find_conflicts",
+                "https://ap-study-desk-calculus.vercel.app/calculus_desk",
+                "https://ap-study-desk-physics1.vercel.app/physics_1_desk"
             ]
         }
     ]
