@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "calculus_desk",
+      "front_man": "calculus_assistant",
+      "aliases": [
+        "calculus_desk",
+        "calculus_assistant"
+      ],
+      "url": "calculus_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

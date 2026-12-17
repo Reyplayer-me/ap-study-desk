@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "physics_1_desk"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

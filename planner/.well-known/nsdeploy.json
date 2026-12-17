@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "ap_planner",
+      "front_man": "planner_assistant",
+      "aliases": [
+        "ap_planner",
+        "planner_assistant"
+      ],
+      "url": "ap_planner"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

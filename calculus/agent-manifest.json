@@ -1,0 +1,81 @@
+{
+  "brand": "AP Calculus Desk Assistant",
+  "networks": [
+    {
+      "name": "calculus_desk",
+      "front_man": "calculus_assistant",
+      "hocon": "./calculus_desk.network.json",
+      "description": "See AP Calculus AB and BC unit weights, and practice original problems whose answers code checks.",
+      "tags": [
+        "agentified-website",
+        "education",
+        "ap-exams"
+      ],
+      "sample_queries": [
+        "Which AP Calculus BC units are weighted most?",
+        "Give me a practice problem on the chain rule.",
+        "Switch to AB and list its units with weights.",
+        "Can you tell me what will be on the 2027 free-response questions?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "calculus_desk",
+    "front_man": "calculus_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "calculus_desk",
+        "front_man": "calculus_assistant",
+        "aliases": [
+          "calculus_desk",
+          "calculus_assistant"
+        ],
+        "url": "calculus_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_site_state",
+      "set_course",
+      "new_problem",
+      "check_answer",
+      "check_problem"
+    ]
+  }
+}

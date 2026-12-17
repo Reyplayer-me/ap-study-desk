@@ -1,0 +1,80 @@
+{
+  "brand": "AP Physics 1 Desk Assistant",
+  "networks": [
+    {
+      "name": "physics_1_desk",
+      "front_man": "physics_1_assistant",
+      "hocon": "./physics_1_desk.network.json",
+      "description": "See AP Physics 1 unit weights, and practice original problems whose answers code checks.",
+      "tags": [
+        "agentified-website",
+        "education",
+        "ap-exams"
+      ],
+      "sample_queries": [
+        "Which AP Physics 1 units are weighted most?",
+        "Give me a practice problem on momentum.",
+        "List all the units with their weight ranges.",
+        "Can you tell me what will be on the 2027 free-response questions?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "physics_1_desk",
+    "front_man": "physics_1_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#b45309"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "physics_1_desk",
+        "front_man": "physics_1_assistant",
+        "aliases": [
+          "physics_1_desk",
+          "physics_1_assistant"
+        ],
+        "url": "physics_1_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_site_state",
+      "new_problem",
+      "check_answer",
+      "check_problem"
+    ]
+  }
+}

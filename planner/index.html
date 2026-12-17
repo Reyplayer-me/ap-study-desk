@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AP Planner</title>
+    <meta name="description" content="Pick your 2027 AP exams, see which ones share a session, and get a week-by-week study plan.">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="assistant.css">
+    <script type="module" src="script.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+<nav class="site-nav" style="padding:10px 16px;font:15px system-ui"><strong>AP Planner</strong> &middot; <a href="http://localhost:8082/">AP Calculus Desk</a> &middot; <a href="http://localhost:8083/">AP Physics 1 Desk</a></nav>
+    <header class="top">
+      <h1>AP Planner</h1>
+      <p>Choose your 2027 AP exams. The planner finds exams that share a session and builds a week-by-week study plan. Ask the assistant below to check practice and unit weights with the AP Calculus Desk and AP Physics 1 Desk.</p>
+    </header>
+    <main>
+      <section aria-labelledby="choose-h">
+        <h2 id="choose-h">1. Choose your exams</h2>
+        <div id="exam-list"></div>
+      </section>
+      <section aria-labelledby="time-h">
+        <h2 id="time-h">2. Set your study time</h2>
+        <p><label>Hours a week <input id="hours" type="number" min="1" max="40" step="0.5" value="8"></label>
+          <label>Start date (optional) <input id="start-date" type="date"></label></p>
+        <p id="today-note" role="status"></p>
+        <p id="time-error" class="warn" role="alert"></p>
+      </section>
+      <section aria-labelledby="slots-h">
+        <h2 id="slots-h">Session conflicts</h2>
+        <div id="conflicts"></div>
+      </section>
+      <section aria-labelledby="order-h">
+        <h2 id="order-h">Your exam order</h2>
+        <table>
+          <thead><tr><th>Day</th><th>Session</th><th>Exam</th><th>Time left</th><th>Practice</th></tr></thead>
+          <tbody id="schedule"></tbody>
+        </table>
+      </section>
+      <section aria-labelledby="plan-h">
+        <h2 id="plan-h">Weekly study plan</h2>
+        <div id="plan"></div>
+      </section>
+      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask AP Planner</h2>
+        <p>Tell the assistant your courses and how much time you have. It sets up the planner for you, and it can ask the AP Calculus Desk and AP Physics 1 Desk for unit weights.</p>
+        <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. Contacting another site always asks you first.</p>
+        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <p>Dates come from <a href="https://apcentral.collegeboard.org/exam-administration-ordering-scores/exam-dates">College Board's AP exam dates</a>. Check them there, and confirm start times with your school. This project is not affiliated with College Board. AP is a trademark of College Board.</p>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AP Physics 1 Desk</title>
+    <meta name="description" content="AP Physics 1 unit weights and original practice problems with code-checked answers.">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="assistant.css">
+    <script type="module" src="script.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+<nav class="site-nav" style="padding:10px 16px;font:15px system-ui"><strong>AP Physics 1 Desk</strong> &middot; <a href="http://localhost:8081/">AP Planner</a> &middot; <a href="http://localhost:8082/">AP Calculus Desk</a></nav>
+    <header class="top">
+      <h1>AP Physics 1 Desk</h1>
+      <p>Unit weights for AP Physics 1, and original practice problems. Code works out every answer; the assistant only explains.</p>
+    </header>
+    <main>
+      <section aria-labelledby="units-h">
+        <h2 id="units-h">Units and exam weights</h2>
+        <table>
+          <thead><tr><th>Unit</th><th>Title</th><th>Weight</th></tr></thead>
+          <tbody id="units"></tbody>
+        </table>
+      </section>
+      <section aria-labelledby="practice-h">
+        <h2 id="practice-h">Practice</h2>
+        <p><label>Topic <select id="topic"></select></label> <button id="new-problem" type="button">New problem</button></p>
+        <p id="problem" class="problem" role="status"></p>
+        <form id="check-form">
+          <label>Your answer <input id="answer" type="text" autocomplete="off"></label>
+          <button type="submit">Check</button>
+        </form>
+        <p id="hint" class="muted"></p>
+        <p id="error" class="warn" role="alert"></p>
+        <p id="result" role="status"></p>
+        <ol id="steps"></ol>
+        <p id="score" class="muted"></p>
+      </section>
+      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask AP Physics 1 Desk</h2>
+        <p>Ask which units matter most, or have the assistant start a problem and check your answer. Problems use g = 10 m/s².</p>
+        <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below.</p>
+        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <p>Weights are from <a href="https://apcentral.collegeboard.org/courses/ap-physics-1-algebra-based">College Board's AP Physics 1 pages</a>. Practice problems are original, not College Board questions. This project is not affiliated with College Board. AP is a trademark of College Board.</p>
+    </footer>
+  </body>
+</html>
