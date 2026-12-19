@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "chemistry_desk",
+      "front_man": "chemistry_assistant",
+      "aliases": [
+        "chemistry_desk",
+        "chemistry_assistant"
+      ],
+      "url": "chemistry_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

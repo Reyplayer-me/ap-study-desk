@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "math_desk",
+      "front_man": "math_assistant",
+      "aliases": [
+        "math_desk",
+        "math_assistant"
+      ],
+      "url": "math_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
