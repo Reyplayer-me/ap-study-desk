@@ -1553,12 +1553,52 @@ function renderPrivateNote(msgs, changes) {
 }
 
 // --- CRUSE generative-UI: parse a fenced ```cruse-ui {json}``` block ---------
+// Some models write math as LaTeX even when told not to. The site has no LaTeX
+// renderer, so that shows up as raw backslashes and dollar signs. This converts the
+// common LaTeX patterns to plain Unicode text before display. It is a safety net,
+// not the fix: the agent's own instructions still ask it not to use LaTeX.
+function delatex(s) {
+  if (!s || (s.indexOf("\\") === -1 && s.indexOf("$") === -1)) return s;
+  let out = s;
+  out = out.replace(/\$\$([\s\S]*?)\$\$/g, (_, inner) => inner);
+  out = out.replace(/\$([^$\n]+?)\$/g, (_, inner) => inner);
+  out = out.replace(/\\\[(.*?)\\\]/gs, (_, inner) => inner);
+  out = out.replace(/\\\((.*?)\\\)/gs, (_, inner) => inner);
+  const BRACE = "\\{([^{}]*)\\}";
+  let prev;
+  do {
+    prev = out;
+    out = out.replace(new RegExp(`\\\\frac${BRACE}${BRACE}`, "g"), (_, a, b) => `${a}/${b}`);
+  } while (out !== prev);
+  out = out.replace(new RegExp(`\\\\sqrt\\[(.*?)\\]${BRACE}`, "g"), (_, n, x) => `${n}√(${x})`);
+  out = out.replace(new RegExp(`\\\\sqrt${BRACE}`, "g"), (_, x) => `√(${x})`);
+  out = out.replace(/\\left|\\right/g, "");
+  const SYMBOLS = {
+    "\\pi": "π", "\\theta": "θ", "\\alpha": "α", "\\beta": "β", "\\gamma": "γ",
+    "\\Delta": "Δ", "\\delta": "δ", "\\sum": "Σ", "\\int": "∫", "\\infty": "∞",
+    "\\cdot": "·", "\\times": "×", "\\div": "÷", "\\pm": "±", "\\mp": "∓",
+    "\\leq": "≤", "\\le": "≤", "\\geq": "≥", "\\ge": "≥", "\\neq": "≠", "\\ne": "≠",
+    "\\to": "→", "\\rightarrow": "→", "\\approx": "≈", "\\cdots": "⋯", "\\ldots": "…",
+  };
+  for (const [k, v] of Object.entries(SYMBOLS)) out = out.split(k).join(v);
+  const SUP = {"0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹","+":"⁺","-":"⁻","n":"ⁿ"};
+  const SUB = {"0":"₀","1":"₁","2":"₂","3":"₃","4":"₄","5":"₅","6":"₆","7":"₇","8":"₈","9":"₉","+":"₊","-":"₋"};
+  out = out.replace(/\^\{([^{}]*)\}/g, (_, g) => [...g].map((c) => SUP[c] || c).join(""));
+  out = out.replace(/\^(-?[0-9a-zA-Z])/g, (_, g) => SUP[g] || `^${g}`);
+  out = out.replace(/_\{([^{}]*)\}/g, (_, g) => [...g].map((c) => SUB[c] || c).join(""));
+  out = out.replace(/_(-?[0-9])/g, (_, g) => SUB[g] || `_${g}`);
+  out = out.replace(/\\(?:text|mathrm|mathbf|mathit|operatorname)\{([^{}]*)\}/g, (_, g) => g);
+  out = out.replace(/\\([a-zA-Z]+)/g, (_, w) => w);
+  out = out.replace(/[{}]/g, "");
+  return out;
+}
+
 function visibleText(s) {
   if (!s) return "";
   let out = s.replace(/```cruse-ui[\s\S]*?```/gi, "").trim();
   const i = out.search(/```cruse-ui/i);
   if (i >= 0) out = out.slice(0, i).trim();
-  return unwrapAaosa(out);
+  return delatex(unwrapAaosa(out));
 }
 
 // neuro-san agents speak the AAOSA wire format: a JSON envelope with a "Mode" plus
