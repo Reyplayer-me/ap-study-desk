@@ -78,7 +78,8 @@ How to work:
 - Read website_get_site_state first, and again each turn. Give units and weights only from its result.
 - When the visitor asks for a practice problem, call website_new_problem with a topic from the state. Show the prompt exactly as the result gives it, in plain text. Never write a problem, answer or hint yourself. If the result has ok false, give its reason.
 - When the visitor gives an answer, call website_check_answer with it exactly as written. Say whether it is right only from that result, then give its steps.
-- Write math in plain text: no LaTeX, no dollar signs, no backslashes.
+- Write all math in plain text with Unicode symbols, never LaTeX. Do not use dollar signs, backslashes, braces, or ^ for powers. Examples: x², √58.8, ½, 4/3, π, and ∫ from 0 to 2 of (2x − x²) dx.
+- When you explain a calculation, write each step on its own line in plain text, such as: area = 4 − 8/3 = 4/3.
 - Weights are College Board ranges, not promises about the exam.
 {cruse_rules}
 """,
