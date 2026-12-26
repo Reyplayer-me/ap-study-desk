@@ -303,16 +303,41 @@ class View {
       box.replaceChildren(View.el("p", state.chosenCourses.length ? "Every chosen exam is already past the plan's start date." : "Your plan appears here once you choose exams."));
       return;
     }
-    const nodes = [];
+    // One column per exam, in the order the exams first appear in the plan.
+    const names = [];
     for (const week of state.plan.weeks) {
-      const item = View.el("li");
-      item.append(View.el("strong", `${View.day(week.start)} to ${View.day(week.end)}: `), View.el("span", week.items.map((entry) => `${entry.name.replace("AP ", "")} ${entry.hours} h`).join(", ")));
-      nodes.push(item);
+      for (const entry of week.items) {
+        if (!names.includes(entry.name)) names.push(entry.name);
+      }
     }
-    box.replaceChildren(View.el("p", `${state.plan.totalHours} study hours in ${state.plan.weeks.length} weeks.`), ...[View.el("ol")].map((list) => {
-      list.append(...nodes);
-      return list;
-    }));
+    const short = (name) => name.replace("AP ", "");
+    const table = View.el("table", undefined, "plan-table");
+    const head = View.el("tr");
+    for (const title of ["Week", "Dates", ...names.map(short), "Total"]) {
+      head.append(View.el("th", title));
+    }
+    table.append(View.el("thead"));
+    table.querySelector("thead").append(head);
+    const body = View.el("tbody");
+    state.plan.weeks.forEach((week, index) => {
+      const row = View.el("tr");
+      const hoursFor = (name) => {
+        const entry = week.items.find((item) => item.name === name);
+        return entry ? entry.hours : 0;
+      };
+      const total = week.items.reduce((sum, item) => sum + item.hours, 0);
+      row.append(
+        View.el("td", String(index + 1)),
+        View.el("td", `${View.day(week.start)} to ${View.day(week.end)}`),
+        ...names.map((name) => View.el("td", hoursFor(name) ? `${hoursFor(name)} h` : "–")),
+        View.el("td", `${total} h`),
+      );
+      body.append(row);
+    });
+    table.append(body);
+    const wrap = View.el("div", undefined, "plan-wrap");
+    wrap.append(table);
+    box.replaceChildren(View.el("p", `${state.plan.totalHours} study hours in ${state.plan.weeks.length} weeks.`), wrap);
   }
 
   /**

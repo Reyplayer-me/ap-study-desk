@@ -18,3 +18,10 @@ a { color:var(--accent); }
 ol { padding-left: 20px; }
 footer { color:var(--muted); font-size:.9rem; padding-bottom:40px; }
 @media (max-width: 640px) { th:nth-child(2), td:nth-child(2) { display:none; } }
+
+/* Weekly plan table: scrolls sideways on a phone instead of overflowing the page. */
+.plan-wrap { overflow-x: auto; }
+.plan-table { border-collapse: collapse; width: 100%; font-size: 15px; }
+.plan-table th, .plan-table td { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; text-align: left; white-space: nowrap; }
+.plan-table th { background: #f3f4f6; font-weight: 600; }
+.plan-table td:first-child { font-weight: 600; }
