@@ -1,0 +1,381 @@
+=== fraction.js ===
+// Exact fractions, so every answer is computed, not estimated.
+export class Fraction {
+  static of(num, den = 1) {
+    const sign = den < 0 ? -1 : 1;
+    const g = Fraction.gcd(Math.abs(num), Math.abs(den)) || 1;
+    return {num: (sign * num) / g, den: Math.abs(den) / g};
+  }
+
+  static gcd(a, b) {
+    return b === 0 ? a : Fraction.gcd(b, a % b);
+  }
+
+  static add(a, b) {
+    return Fraction.of(a.num * b.den + b.num * a.den, a.den * b.den);
+  }
+
+  static mul(a, b) {
+    return Fraction.of(a.num * b.num, a.den * b.den);
+  }
+
+  static text(f) {
+    return f.den === 1 ? String(f.num) : `${f.num}/${f.den}`;
+  }
+
+  static parse(text) {
+    const s = String(text).trim().replace(/\s+/g, "");
+    let m = /^([+-]?\d+)\/([+-]?\d+)$/.exec(s);
+    if (m) {
+      return Number(m[2]) === 0 ? null : {kind: "fraction", value: Fraction.of(Number(m[1]), Number(m[2]))};
+    }
+    m = /^[+-]?(\d+\.?\d*|\.\d+)$/.exec(s);
+    return m ? {kind: "decimal", value: Number(s)} : null;
+  }
+}
+=== problems.js ===
+// The problem engine. A problem is rebuilt from its id ("topic-seed"), so nothing is
+// stored and the answer is never shown before it is checked.
+import { Fraction } from "./fraction.js";
+import { TOPICS } from "./topics.js";
+
+export class Problems {
+  static TOPICS = TOPICS;
+  static MAX_SEED = 999999;
+
+  static rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  static parseId(id) {
+    const m = /^([a-z0-9-]+?)-([1-9]\d{0,5})$/.exec(String(id));
+    if (!m || !Problems.TOPICS.some((t) => t.id === m[1])) {
+      return null;
+    }
+    return {topic: m[1], seed: Number(m[2])};
+  }
+
+  static make(topic, seed) {
+    const meta = Problems.TOPICS.find((t) => t.id === topic);
+    const r = Problems.rng(seed * 7919 + topic.length);
+    const pick = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
+    const nz = (hi) => {
+      const v = pick(1, hi);
+      return r() < 0.5 ? -v : v;
+    };
+    const built = meta.make({pick, nz});
+    return {
+      id: `${topic}-${seed}`,
+      topic: topic,
+      unit: meta.unit,
+      courses: meta.courses,
+      title: meta.title,
+      hint: "Give an integer, a fraction such as 7/3, or a decimal to 3 places.",
+      ...built,
+    };
+  }
+
+  static publicView(problem) {
+    const {id, topic, unit, courses, title, prompt, hint} = problem;
+    return {id, topic, unit, courses, title, prompt, hint};
+  }
+
+  static grade(problem, text) {
+    const parsed = Fraction.parse(text);
+    if (!parsed) {
+      return {readable: false, correct: false};
+    }
+    if (parsed.kind === "fraction") {
+      const v = parsed.value;
+      return {readable: true, correct: v.num === problem.answer.num && v.den === problem.answer.den};
+    }
+    const target = problem.answer.num / problem.answer.den;
+    return {readable: true, correct: Math.abs(parsed.value - target) <= 0.0005 + 1e-9};
+  }
+}
+=== desk.js ===
+import { CONFIG } from "./config.js";
+import { Problems } from "./problems.js";
+import { Fraction } from "./fraction.js";
+
+export class Desk {
+  static catalog() {
+    return {
+      name: CONFIG.name,
+      courses: CONFIG.courses,
+      topics: Problems.TOPICS.map((t) => ({id: t.id, unit: t.unit, courses: t.courses, title: t.title})),
+      weightsSource: CONFIG.source,
+      problemNote: CONFIG.problemNote,
+    };
+  }
+
+  static newProblem(topic, seed, random = Math.random) {
+    if (!Problems.TOPICS.some((t) => t.id === topic)) {
+      return {ok: false, reason: `"${topic}" is not a practice topic here.`, field: "topic"};
+    }
+    if (seed !== undefined && !(Number.isInteger(seed) && seed >= 1 && seed <= Problems.MAX_SEED)) {
+      return {ok: false, reason: `The seed must be a whole number from 1 to ${Problems.MAX_SEED}.`, field: "seed"};
+    }
+    const used = seed === undefined ? 1 + Math.floor(random() * Problems.MAX_SEED) : seed;
+    return {ok: true, problem: Problems.publicView(Problems.make(topic, used))};
+  }
+
+  static check(id, answer) {
+    const parsed = Problems.parseId(id);
+    if (!parsed) {
+      return {ok: false, reason: "That is not a problem id from this site.", field: "problemId"};
+    }
+    const problem = Problems.make(parsed.topic, parsed.seed);
+    const graded = Problems.grade(problem, answer);
+    if (!graded.readable) {
+      return {ok: false, reason: "Write the answer as an integer, a fraction like 7/3, or a decimal.", field: "answer"};
+    }
+    return {ok: true, problemId: problem.id, correct: graded.correct, correctAnswer: Fraction.text(problem.answer), steps: problem.steps};
+  }
+}
+=== script.js ===
+import { Desk } from "./desk.js";
+import { Problems } from "./problems.js";
+import { CONFIG } from "./config.js";
+
+class DeskPage {
+  constructor() {
+    this.version = 0;
+    this.current = null;
+    this.lastResult = null;
+    this.score = {correct: 0, tried: 0};
+    this.random = Math.random;
+    this.onChange = null;
+  }
+
+  changed() {
+    this.version += 1;
+    if (this.onChange) {
+      this.onChange();
+    }
+  }
+
+  getState() {
+    const c = Desk.catalog();
+    return {
+      version: this.version,
+      name: c.name,
+      courses: c.courses,
+      topics: c.topics,
+      weightsSource: c.weightsSource,
+      currentProblem: this.current,
+      lastResult: this.lastResult,
+      score: {...this.score},
+      problemNote: c.problemNote,
+    };
+  }
+
+  newProblem(topic, seed) {
+    const made = Desk.newProblem(topic, seed, this.random);
+    if (made.ok === false) {
+      return made;
+    }
+    this.current = made.problem;
+    this.lastResult = null;
+    this.changed();
+    return this.getState();
+  }
+
+  checkAnswer(answer) {
+    if (!this.current) {
+      return {ok: false, reason: "There is no problem on the page yet. Start one first.", field: "problemId"};
+    }
+    const result = Desk.check(this.current.id, answer);
+    if (result.ok === false) {
+      return result;
+    }
+    this.lastResult = result;
+    this.score.tried += 1;
+    this.score.correct += result.correct ? 1 : 0;
+    this.changed();
+    return this.getState();
+  }
+}
+
+class View {
+  static el(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined) {
+      node.textContent = text;
+    }
+    if (className) {
+      node.className = className;
+    }
+    return node;
+  }
+
+  static render() {
+    const state = App.page.getState();
+    const sections = CONFIG.courses.map((course) => {
+      const wrap = View.el("div");
+      wrap.append(View.el("h3", course.name, "course"));
+      const table = View.el("table");
+      const head = View.el("tr");
+      head.append(View.el("th", "Unit"), View.el("th", "Title"), View.el("th", "Weight"));
+      table.append(View.el("thead"));
+      table.querySelector("thead").append(head);
+      const body = View.el("tbody");
+      for (const u of course.units) {
+        const row = View.el("tr");
+        row.append(View.el("td", String(u.unit)), View.el("td", u.title), View.el("td", `${u.weightPercent[0]}–${u.weightPercent[1]}%`));
+        body.append(row);
+      }
+      table.append(body);
+      wrap.append(table);
+      return wrap;
+    });
+    document.getElementById("units").replaceChildren(...sections);
+    document.getElementById("topic").replaceChildren(...state.topics.map((t) => new Option(`Unit ${t.unit}: ${t.title}`, t.id)));
+    const p = state.currentProblem;
+    document.getElementById("problem").textContent = p ? p.prompt : "Choose a topic and press New problem.";
+    document.getElementById("hint").textContent = p ? p.hint : "";
+    const r = state.lastResult;
+    document.getElementById("result").textContent = r ? (r.correct ? "Correct." : `Not quite. The answer is ${r.correctAnswer}.`) : "";
+    document.getElementById("steps").replaceChildren(...(r ? r.steps.map((s) => View.el("li", s)) : []));
+    document.getElementById("score").textContent = `Score this visit: ${state.score.correct} of ${state.score.tried}`;
+  }
+
+  static showError(result) {
+    document.getElementById("error").textContent = result.ok === false ? result.reason : "";
+  }
+
+  static onNew() {
+    View.showError(App.page.newProblem(document.getElementById("topic").value));
+    View.render();
+  }
+
+  static onCheck(event) {
+    if (event && event.preventDefault) {
+      event.preventDefault();
+    }
+    View.showError(App.page.checkAnswer(document.getElementById("answer").value));
+    View.render();
+  }
+
+  static init() {
+    App.page.onChange = View.render;
+    document.getElementById("new-problem").addEventListener("click", View.onNew);
+    document.getElementById("check-form").addEventListener("submit", View.onCheck);
+    View.render();
+  }
+}
+
+export class App {
+  static page = new DeskPage();
+  static view = View;
+}
+
+View.init();
+=== site-actions.js ===
+import { App } from "./script.js";
+import { Problems } from "./problems.js";
+
+const TOPIC_IDS = Problems.TOPICS.map((t) => t.id);
+
+class SiteActions {
+  static registerActions(actions) {
+    actions.register({
+      name: "get_site_state",
+      description: "Read the practice desk: its courses with unit names and College Board exam weight ranges, the practice topics, the problem now on the page (never its answer), the last result and the visitor's score. Call it before answering about units, weights or practice, and again in each turn that needs it: the visitor can also use the page. Changes nothing.",
+      effect: "read",
+      inputSchema: {type: "object", properties: {}, additionalProperties: false},
+      execute: () => App.page.getState(),
+    });
+    actions.register({
+      name: "new_problem",
+      description: "Call it only when the visitor asks for a practice problem. Show a new original problem on the page for a topic id from website_get_site_state. Returns the state with the problem's statement; its answer is hidden. Repeat the statement exactly as the prompt field gives it, in plain text, and ask for the answer. Never write a problem or answer yourself.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["topic"],
+        properties: {
+          topic: {type: "string", enum: TOPIC_IDS, description: "A topic id from website_get_site_state."},
+          seed: {type: "integer", minimum: 1, maximum: Problems.MAX_SEED, description: "Optional. The same seed gives the same problem. Leave out for a random one."},
+        },
+      },
+      execute: (args) => App.page.newProblem(args.topic, args.seed),
+    });
+    actions.register({
+      name: "check_answer",
+      description: "Call it only when the visitor asks you to check their answer to the problem on the page. Code checks it and counts it in their score. Returns whether it is correct, the correct answer and the worked steps. Do not decide correctness yourself: report this result, then explain the steps.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["answer"],
+        properties: {answer: {type: "string", maxLength: 40, description: "The visitor's answer exactly as they gave it."}},
+      },
+      execute: (args) => App.page.checkAnswer(args.answer),
+    });
+  }
+}
+
+export const registerActions = SiteActions.registerActions;
+=== bridge/bridge-actions.js ===
+import { Desk } from "../desk.js";
+import { Problems } from "../problems.js";
+
+class BridgeActions {
+  static EVERY_SITE = ["*"];
+
+  static registerActions(actions) {
+    actions.register({
+      name: "get_site_state",
+      description: "Read the practice desk's courses with unit names and exam weight ranges, and its practice topics. Does not include any visitor's page or score. Changes nothing.",
+      effect: "read",
+      availability: "bridge",
+      callerOrigins: BridgeActions.EVERY_SITE,
+      inputSchema: {type: "object", properties: {}, additionalProperties: false},
+      execute: () => Desk.catalog(),
+    });
+    actions.register({
+      name: "new_problem",
+      description: "Make an original practice problem for a topic id from website_get_site_state. Returns its statement and id; the answer is hidden. Shows nothing on any page and stores nothing.",
+      effect: "read",
+      availability: "bridge",
+      callerOrigins: BridgeActions.EVERY_SITE,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["topic"],
+        properties: {
+          topic: {type: "string", enum: Problems.TOPICS.map((t) => t.id), description: "A topic id."},
+          seed: {type: "integer", minimum: 1, maximum: Problems.MAX_SEED, description: "Optional seed."},
+        },
+      },
+      execute: (args) => Desk.newProblem(args.topic, args.seed),
+    });
+    actions.register({
+      name: "check_problem",
+      description: "Check a student's answer to a problem made by website_new_problem, by its id. Returns whether it is right, the correct answer and the worked steps. Stores nothing.",
+      effect: "read",
+      availability: "bridge",
+      callerOrigins: BridgeActions.EVERY_SITE,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["problemId", "answer"],
+        properties: {
+          problemId: {type: "string", maxLength: 40, description: "The id returned with the problem."},
+          answer: {type: "string", maxLength: 40, description: "The answer as the student gave it."},
+        },
+      },
+      execute: (args) => Desk.check(args.problemId, args.answer),
+    });
+  }
+}
+
+export const registerActions = BridgeActions.registerActions;
