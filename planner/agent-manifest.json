@@ -80,6 +80,7 @@
       "set_courses",
       "set_study_time",
       "set_confidence",
+      "set_focus",
       "find_conflicts"
     ]
   }

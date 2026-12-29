@@ -22,6 +22,16 @@ footer { color:var(--muted); font-size:.9rem; padding-bottom:40px; }
 /* Weekly plan table: scrolls sideways on a phone instead of overflowing the page. */
 .plan-wrap { overflow-x: auto; }
 .plan-table { border-collapse: collapse; width: 100%; font-size: 15px; }
-.plan-table th, .plan-table td { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; text-align: left; white-space: nowrap; }
-.plan-table th { background: #f3f4f6; font-weight: 600; }
+.plan-table th, .plan-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.plan-table th { background: var(--bg); font-weight: 600; }
 .plan-table td:first-child { font-weight: 600; }
+.plan-table tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
+.muted { color: var(--muted); }
+select, button { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+button { cursor: pointer; background: var(--accent); color: #fff; border-color: var(--accent); }
+button.secondary { background: transparent; color: var(--ink); border-color: var(--line); }
+@media print {
+  .site-nav, .assistant, .no-print, #exam-list, footer { display: none !important; }
+  body { background: #fff; color: #000; }
+  section { border: none; padding: 0; }
+}

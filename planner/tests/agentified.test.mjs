@@ -9,6 +9,7 @@ import { ActionRegistry } from "../runtime/actions.js";
 import { AgentNetwork, validateNetwork } from "../runtime/kernel.js";
 import { buildToolTable, dispatchToolCall, runAgent } from "../runtime/runner.js";
 import { TraceBus } from "../runtime/trace.js";
+import { Planner } from "../logic.js";
 import { StubDocument } from "./stub_document.mjs";
 import { StubElement } from "./stub_element.mjs";
 import { StubOption } from "./stub_option.mjs";
@@ -434,6 +435,37 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * Focus areas: the assistant can set them for a chosen course, the page takes them from a
+   * desk's link, and both give the course more plan hours.
+   */
+  static async testFocusAreas() {
+    const loaded = await AgentifiedSiteTest.load();
+    const registry = await AgentifiedSiteTest.registry();
+    const ctx = AgentifiedSiteTest.context(loaded, registry, new ScriptedModel([]), AgentifiedSiteTest.approve);
+    const focus = await AgentifiedSiteTest.tool(loaded, ctx, "set_focus");
+    assert.ok(focus);
+    App.page.setCourses(["calculus-bc", "chemistry"]);
+    const refused = await dispatchToolCall(ctx, focus, {id: "biology", topics: ["x"]}, null, []);
+    assert.equal(refused.result.ok, false);
+    assert.match(refused.result.reason, /not one of the chosen/);
+    await assert.rejects(dispatchToolCall(ctx, focus, {id: "chemistry", topics: Array.from({length: 13}, (_, i) => `t${i}`)}, null, []), /Invalid arguments/);
+    const receipt = await dispatchToolCall(ctx, focus, {id: "calculus-bc", topics: ["Unit 3: Chain rule"]}, null, []);
+    assert.notEqual(receipt.result.ok, false);
+    let state = await AgentifiedSiteTest.readState(registry);
+    assert.deepEqual(state.focus, {"calculus-bc": ["Unit 3: Chain rule"]});
+    const link = "#focus=" + encodeURIComponent(JSON.stringify({v: 1, items: [{courses: ["chemistry", "biology"], label: "Unit 5: Kinetics"}]}));
+    const done = App.page.addFocusFromDesk(Planner.parseHandoff(link).items);
+    assert.equal(done.added, 2);
+    assert.deepEqual(done.newCourses, ["biology"]);
+    state = await AgentifiedSiteTest.readState(registry);
+    assert.deepEqual(state.focus.chemistry, ["Unit 5: Kinetics"]);
+    assert.ok(state.chosenCourses.includes("biology"));
+    await dispatchToolCall(ctx, focus, {id: "calculus-bc", topics: []}, null, []);
+    App.page.focus = {};
+    App.page.setCourses([]);
+  }
+
+  /**
    * The bridge shares only reads, for every site, and they return public facts only.
    */
   static async testBridgeSharesPublicReads() {
@@ -459,4 +491,5 @@ test("a shared write lists exact callers, never \"*\"", AgentifiedSiteTest.testS
 test("front agent reads page state through a website tool", AgentifiedSiteTest.testReadActionRunsAsTool);
 test("the write tools change the state and refuse bad input", AgentifiedSiteTest.testWritesChangeStateAndRefuse);
 test("the page's controls and the actions share the same operations", AgentifiedSiteTest.testPageControlsShareTheOperations);
+test("focus areas can be set by the assistant or taken from a desk's link", AgentifiedSiteTest.testFocusAreas);
 test("the bridge shares only public reads", AgentifiedSiteTest.testBridgeSharesPublicReads);

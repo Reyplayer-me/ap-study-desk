@@ -360,6 +360,7 @@ def html_page(title, desc):
         <h2 id="practice-h">Practice</h2>
         <p><label>Topic <select id="topic"></select></label> <button id="new-problem" type="button">New problem</button></p>
         <p id="problem" class="problem" role="status"></p>
+        <p id="badge" class="badge"></p>
         <form id="check-form">
           <label>Your answer <input id="answer" type="text" autocomplete="off"></label>
           <button type="submit">Check</button>
@@ -369,6 +370,14 @@ def html_page(title, desc):
         <p id="result" role="status"></p>
         <ol id="steps"></ol>
         <p id="score" class="muted"></p>
+      </section>
+      <section aria-labelledby="weak-h">
+        <h2 id="weak-h">Your weak spots</h2>
+        <p><label>Course <select id="weak-course"></select></label></p>
+        <p id="weak-empty" class="muted"></p>
+        <ul id="weak-list"></ul>
+        <p><a id="weak-link" class="btn" href="#">Add these to my AP Planner plan</a> <button id="weak-clear" type="button" class="secondary">Clear</button></p>
+        <p class="muted">Saved in this browser only. The link carries the list to the planner, so no account is needed.</p>
       </section>
       <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
         <h2 id="assistant-heading">Ask the assistant</h2>

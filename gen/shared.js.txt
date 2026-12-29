@@ -140,13 +140,57 @@ export class Desk {
     return {ok: true, problemId: problem.id, correct: graded.correct, correctAnswer: Fraction.text(problem.answer), steps: problem.steps};
   }
 }
+=== weak.js ===
+// Weak spots: the topics the visitor misses most, kept in this browser only. The planner
+// site cannot read this site's storage, so the visitor carries the list across in a link.
+export const PLANNER_URL = "https://ap-study-desk-planner.vercel.app/";
+
+export class Weak {
+  static record(stats, topicId, correct) {
+    const old = stats[topicId] || {tried: 0, missed: 0};
+    return {...stats, [topicId]: {tried: old.tried + 1, missed: old.missed + (correct ? 0 : 1)}};
+  }
+
+  // A topic is weak when the visitor has missed at least half of what they tried there.
+  static spots(stats, topics) {
+    return topics
+      .filter((t) => stats[t.id] && stats[t.id].missed > 0 && stats[t.id].missed * 2 >= stats[t.id].tried)
+      .map((t) => ({topic: t.id, label: `Unit ${t.unit}: ${t.title}`, courses: t.courses, tried: stats[t.id].tried, missed: stats[t.id].missed}))
+      .sort((a, b) => b.missed - a.missed || b.missed / b.tried - a.missed / a.tried || a.label.localeCompare(b.label))
+      .slice(0, 8);
+  }
+
+  // Keep only well-formed saved counts for topics that exist.
+  static clean(raw, topics) {
+    const out = {};
+    if (!raw || typeof raw !== "object") {
+      return out;
+    }
+    for (const t of topics) {
+      const v = raw[t.id];
+      if (v && Number.isInteger(v.tried) && Number.isInteger(v.missed) && v.missed >= 0 && v.tried >= v.missed && v.tried <= 10000) {
+        out[t.id] = {tried: v.tried, missed: v.missed};
+      }
+    }
+    return out;
+  }
+
+  static plannerLink(spots, base = PLANNER_URL) {
+    const items = spots.map((s) => ({courses: s.courses, label: s.label}));
+    return `${base}#focus=${encodeURIComponent(JSON.stringify({v: 1, items}))}`;
+  }
+}
 === script.js ===
 import { Desk } from "./desk.js";
 import { Problems } from "./problems.js";
 import { CONFIG } from "./config.js";
+import { Weak } from "./weak.js";
+
+const STORE_KEY = `ap-desk-weak-${CONFIG.name}`;
 
 class DeskPage {
   constructor() {
+    this.stats = {};
     this.version = 0;
     this.current = null;
     this.lastResult = null;
@@ -173,8 +217,32 @@ class DeskPage {
       currentProblem: this.current,
       lastResult: this.lastResult,
       score: {...this.score},
+      weakSpots: Weak.spots(this.stats, c.topics),
+      checkedBy: "Every problem and every answer check is computed by the site's code, not by the AI.",
       problemNote: c.problemNote,
     };
+  }
+
+  loadStats() {
+    try {
+      this.stats = Weak.clean(JSON.parse(localStorage.getItem(STORE_KEY) || "null"), Desk.catalog().topics);
+    } catch (error) {
+      this.stats = {};
+    }
+  }
+
+  saveStats() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(this.stats));
+    } catch (error) {
+      // Private window or blocked storage: the page works without it.
+    }
+  }
+
+  clearWeak() {
+    this.stats = {};
+    this.saveStats();
+    this.changed();
   }
 
   newProblem(topic, seed) {
@@ -199,6 +267,8 @@ class DeskPage {
     this.lastResult = result;
     this.score.tried += 1;
     this.score.correct += result.correct ? 1 : 0;
+    this.stats = Weak.record(this.stats, this.current.topic, result.correct);
+    this.saveStats();
     this.changed();
     return this.getState();
   }
@@ -237,14 +307,48 @@ class View {
       return wrap;
     });
     document.getElementById("units").replaceChildren(...sections);
-    document.getElementById("topic").replaceChildren(...state.topics.map((t) => new Option(`Unit ${t.unit}: ${t.title}`, t.id)));
+    const menu = document.getElementById("topic");
+    if (!menu.options.length) {
+      menu.replaceChildren(...state.topics.map((t) => new Option(`Unit ${t.unit}: ${t.title}`, t.id)));
+    }
     const p = state.currentProblem;
+    if (p) {
+      // Keep the menu on the topic of the problem shown, also when the assistant chose it.
+      menu.value = p.topic;
+    }
     document.getElementById("problem").textContent = p ? p.prompt : "Choose a topic and press New problem.";
     document.getElementById("hint").textContent = p ? p.hint : "";
     const r = state.lastResult;
     document.getElementById("result").textContent = r ? (r.correct ? "Correct." : `Not quite. The answer is ${r.correctAnswer}.`) : "";
     document.getElementById("steps").replaceChildren(...(r ? r.steps.map((s) => View.el("li", s)) : []));
     document.getElementById("score").textContent = `Score this visit: ${state.score.correct} of ${state.score.tried}`;
+    document.getElementById("badge").textContent = r ? "✓ Answer checked by code, not by the AI" : (p ? "✓ Problem and answer made by code, not by the AI" : "");
+    View.renderWeak(state);
+  }
+
+  static weakCourse = "";
+  static weakPicked = false;
+
+  // The visitor says which course these topics are for, so the planner gets one exam, not
+  // every course a topic is shared with.
+  static renderWeak(state) {
+    const menu = document.getElementById("weak-course");
+    const spots = state.weakSpots;
+    if (!menu.options.length) {
+      menu.replaceChildren(...CONFIG.courses.map((c) => new Option(c.name, c.id)));
+    }
+    // Until the visitor picks a course, follow the topic they miss most.
+    if (!View.weakPicked) {
+      View.weakCourse = spots.length ? spots[0].courses[0] : CONFIG.courses[0].id;
+    }
+    menu.value = View.weakCourse;
+    const mine = spots.filter((s) => s.courses.includes(View.weakCourse));
+    document.getElementById("weak-empty").textContent = mine.length ? "" : "Miss a problem and its topic appears here. Then the AP Planner can give it extra study time.";
+    document.getElementById("weak-list").replaceChildren(...mine.map((s) => View.el("li", `${s.label} (missed ${s.missed} of ${s.tried})`)));
+    const link = document.getElementById("weak-link");
+    link.href = mine.length ? Weak.plannerLink(mine.map((s) => ({...s, courses: [View.weakCourse]}))) : "#";
+    link.hidden = !mine.length;
+    document.getElementById("weak-clear").hidden = !spots.length;
   }
 
   static showError(result) {
@@ -268,6 +372,13 @@ class View {
     App.page.onChange = View.render;
     document.getElementById("new-problem").addEventListener("click", View.onNew);
     document.getElementById("check-form").addEventListener("submit", View.onCheck);
+    document.getElementById("weak-clear").addEventListener("click", () => App.page.clearWeak());
+    document.getElementById("weak-course").addEventListener("change", (e) => {
+      View.weakCourse = e.target.value;
+      View.weakPicked = true;
+      View.render();
+    });
+    App.page.loadStats();
     View.render();
   }
 }
@@ -288,7 +399,7 @@ class SiteActions {
   static registerActions(actions) {
     actions.register({
       name: "get_site_state",
-      description: "Read the practice desk: its courses with unit names and College Board exam weight ranges, the practice topics, the problem now on the page (never its answer), the last result and the visitor's score. Call it before answering about units, weights or practice, and again in each turn that needs it: the visitor can also use the page. Changes nothing.",
+      description: "Read the practice desk: its courses with unit names and College Board exam weight ranges, the practice topics, the problem now on the page (never its answer), the last result, the visitor's score and their weakSpots (topics they miss most). Call it before answering about units, weights or practice, and again in each turn that needs it: the visitor can also use the page. Changes nothing.",
       effect: "read",
       inputSchema: {type: "object", properties: {}, additionalProperties: false},
       execute: () => App.page.getState(),

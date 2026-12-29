@@ -71,3 +71,51 @@ test("a mid-week start gets a matching share, and exams already past make an emp
   assert.equal(plan.weeks[0].items[0].hours, 5);
   assert.deepEqual(Planner.plan({ids: ["biology"], today: "2027-06-01", hoursPerWeek: 7, confidence: {}}), {weeks: [], totalHours: 0});
 });
+
+test("focus areas give a course extra hours and the week still adds up", () => {
+  const base = {ids: ["calculus-bc", "chemistry"], today: "2027-02-01", hoursPerWeek: 8, confidence: {}};
+  const plain = Planner.plan(base);
+  const focused = Planner.plan({...base, focus: {"calculus-bc": ["Unit 3: Chain rule", "Unit 4: Related rates"]}});
+  const hours = (plan, id) => Planner.courseTotals(plan).find((row) => row.id === id).hours;
+  assert.ok(hours(focused, "calculus-bc") > hours(plain, "calculus-bc"));
+  assert.ok(hours(focused, "chemistry") < hours(plain, "chemistry"));
+  for (const week of focused.weeks) {
+    const sum = week.items.reduce((a, b) => a + b.hours, 0);
+    assert.ok(Math.abs(sum - Math.round(sum * 2) / 2) < 1e-9);
+  }
+  assert.equal(Planner.courseTotals(focused).reduce((a, b) => a + b.hours, 0), focused.totalHours);
+});
+
+test("a desk's link is read, and a broken or hostile one is refused", () => {
+  const link = (data) => "#focus=" + encodeURIComponent(JSON.stringify(data));
+  const good = Planner.parseHandoff(link({v: 1, items: [{courses: ["calculus-bc", "nope"], label: "  Unit 3:\n Chain   rule "}]}));
+  assert.deepEqual(good, {ok: true, items: [{courses: ["calculus-bc"], label: "Unit 3: Chain rule"}]});
+  for (const bad of ["", "#x=1", "#focus=%E0%A4%A", link({v: 2, items: []}), link({v: 1, items: "x"}), link({v: 1, items: [{courses: ["nope"], label: "A"}]}), link({v: 1, items: [{courses: ["chemistry"], label: ""}]}), link(null)]) {
+    assert.deepEqual(Planner.parseHandoff(bad), {ok: false}, bad);
+  }
+  const long = Planner.parseHandoff(link({v: 1, items: [{courses: ["chemistry"], label: "x".repeat(500)}]}));
+  assert.equal(long.items[0].label.length, 80);
+  const many = Planner.parseHandoff(link({v: 1, items: Array.from({length: 50}, (_, i) => ({courses: ["chemistry"], label: `T${i}`}))}));
+  assert.equal(many.items.length, 20);
+});
+
+test("focus labels do not repeat and stop at twelve a course", () => {
+  let focus = Planner.addFocus({}, "chemistry", ["A", "A", "B"]);
+  assert.deepEqual(focus.chemistry, ["A", "B"]);
+  focus = Planner.addFocus(focus, "chemistry", Array.from({length: 30}, (_, i) => `L${i}`));
+  assert.equal(focus.chemistry.length, 12);
+});
+
+test("the calendar file has one all-day event per exam and valid line endings", () => {
+  const text = Planner.ics(["calculus-bc", "chemistry"], "20261229T000000Z");
+  assert.equal((text.match(/BEGIN:VEVENT/g) || []).length, 2);
+  assert.match(text, /DTSTART;VALUE=DATE:20270510/);
+  assert.match(text, /DTEND;VALUE=DATE:20270511/);
+  assert.match(text, /SUMMARY:AP Chemistry exam \(afternoon session\)/);
+  assert.ok(text.endsWith("END:VCALENDAR\r\n") && !/[^\r]\n/.test(text));
+});
+
+test("an empty or past plan is empty, not an error", () => {
+  assert.deepEqual(Planner.plan({ids: [], today: "2027-01-04", hoursPerWeek: 8, confidence: {}}), {weeks: [], totalHours: 0});
+  assert.equal(Planner.plan({ids: ["chemistry"], today: "2027-06-01", hoursPerWeek: 8, confidence: {}}).weeks.length, 0);
+});

@@ -18,3 +18,9 @@ select, input[type=text], button { font:inherit; padding:6px 10px; border:1px so
 button { cursor:pointer; background:var(--accent); color:#fff; border-color:var(--accent); }
 ol { padding-left: 20px; }
 footer { color:var(--muted); font-size:.9rem; padding-bottom:40px; }
+
+.badge { display:inline-block; margin:0 0 8px; padding:3px 10px; border:1px solid var(--ok); border-radius:999px; color:var(--ok); font-size:.85rem; font-weight:600; }
+.badge:empty { display:none; }
+a.btn { display:inline-block; padding:6px 12px; border-radius:8px; background:var(--accent); color:#fff; text-decoration:none; font-weight:600; }
+button.secondary { background:transparent; color:var(--ink); border-color:var(--line); }
+[hidden] { display:none !important; }

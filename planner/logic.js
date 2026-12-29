@@ -131,7 +131,10 @@ export class Planner {
    * 3 strong) and gets a larger share as its exam gets closer. Each week's hours add up
    * to the weekly total, and a course leaves the plan after its exam day.
    *
-   * :param options: {ids, today, hoursPerWeek, confidence: {id: 1|2|3}}.
+   * Focus areas (topics the student misses on a practice desk) add up to 60% more weight
+   * for a course, so it gets extra hours.
+   *
+   * :param options: {ids, today, hoursPerWeek, confidence: {id: 1|2|3}, focus: {id: [label]}}.
    * :return: {weeks: [{start, end, items: [{id, name, hours, examInDays}]}], totalHours}.
    */
   static plan(options) {
@@ -152,7 +155,8 @@ export class Planner {
       const weights = active.map((exam) => {
         const need = 4 - (options.confidence[exam.id] || 2);
         const weeksLeft = Math.max(1, Planner.daysBetween(from, exam.date) / 7);
-        return need * (1 + 4 / weeksLeft);
+        const focusCount = ((options.focus || {})[exam.id] || []).length;
+        return need * (1 + 4 / weeksLeft) * (1 + 0.15 * Math.min(4, focusCount));
       });
       // A partial first week gets a matching share of the weekly hours.
       const days = Math.min(7, Planner.daysBetween(from, end) + 1);
@@ -168,5 +172,115 @@ export class Planner {
       weeks.push({start: from, end: end, items: items});
     }
     return {weeks: weeks, totalHours: totalHours};
+  }
+
+  static MAX_LABEL = 80;
+  static MAX_FOCUS_PER_COURSE = 12;
+  static MAX_HANDOFF_ITEMS = 20;
+
+  /**
+   * Read the weak-spot list a practice desk puts in the link (#focus=...). The link is
+   * outside data, so every field is checked and anything odd is dropped.
+   *
+   * :param hash: The page's location hash.
+   * :return: {ok: true, items: [{courses, label}]} or {ok: false}.
+   */
+  static parseHandoff(hash) {
+    const prefix = "#focus=";
+    if (typeof hash !== "string" || !hash.startsWith(prefix) || hash.length > 20000) {
+      return {ok: false};
+    }
+    let data;
+    try {
+      data = JSON.parse(decodeURIComponent(hash.slice(prefix.length)));
+    } catch (error) {
+      return {ok: false};
+    }
+    if (!data || data.v !== 1 || !Array.isArray(data.items)) {
+      return {ok: false};
+    }
+    const items = [];
+    for (const raw of data.items.slice(0, Planner.MAX_HANDOFF_ITEMS)) {
+      const label = typeof (raw && raw.label) === "string" ? Planner.cleanLabel(raw.label) : "";
+      const courses = Array.isArray(raw && raw.courses) ? raw.courses.filter((id) => typeof id === "string" && Planner.exam(id)) : [];
+      if (label && courses.length) {
+        items.push({courses: [...new Set(courses)], label: label});
+      }
+    }
+    return items.length ? {ok: true, items: items} : {ok: false};
+  }
+
+  /**
+   * Tidy a focus label: no control characters, one line, at most MAX_LABEL characters.
+   *
+   * :param text: Raw text.
+   * :return: The cleaned label, maybe empty.
+   */
+  static cleanLabel(text) {
+    return String(text).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, Planner.MAX_LABEL);
+  }
+
+  /**
+   * Add labels to a focus map without repeats, up to the per-course limit.
+   *
+   * :param focus: {examId: [label]}.
+   * :param id: Exam id.
+   * :param labels: Labels to add.
+   * :return: A new focus map.
+   */
+  static addFocus(focus, id, labels) {
+    const list = [...(focus[id] || [])];
+    for (const label of labels) {
+      if (!list.includes(label) && list.length < Planner.MAX_FOCUS_PER_COURSE) {
+        list.push(label);
+      }
+    }
+    return {...focus, [id]: list};
+  }
+
+  /**
+   * Hours per course across the whole plan.
+   *
+   * :param plan: The result of plan().
+   * :return: A list of {id, name, hours}, in the order courses first appear.
+   */
+  static courseTotals(plan) {
+    const totals = new Map();
+    for (const week of plan.weeks) {
+      for (const item of week.items) {
+        const row = totals.get(item.id) || {id: item.id, name: item.name, hours: 0};
+        row.hours += item.hours;
+        totals.set(item.id, row);
+      }
+    }
+    return [...totals.values()];
+  }
+
+  /**
+   * An iCalendar file with one all-day event per chosen exam. Start times differ by
+   * school, so the events carry only the date and the session.
+   *
+   * :param ids: Chosen exam ids.
+   * :param stamp: A UTC timestamp like 20261229T000000Z.
+   * :return: The file text, lines ending in CRLF.
+   */
+  static ics(ids, stamp) {
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//AP Planner//EN", "CALSCALE:GREGORIAN"];
+    for (const exam of Planner.schedule(ids, "2027-01-01")) {
+      const day = exam.date.replace(/-/g, "");
+      const next = Planner.addDays(exam.date, 1).replace(/-/g, "");
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:${exam.id}-${day}@ap-study-desk`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${day}`,
+        `DTEND;VALUE=DATE:${next}`,
+        `SUMMARY:${exam.name} exam (${Planner.SESSION_LABEL[exam.session]})`,
+        "DESCRIPTION:Confirm the start time with your school. Dates are from College Board's 2027 calendar.",
+        "END:VEVENT",
+      );
+    }
+    lines.push("END:VCALENDAR");
+    return lines.join("\r\n") + "\r\n";
   }
 }

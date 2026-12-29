@@ -15,6 +15,7 @@ class SiteActions {
     actions.register(SiteActions.setCoursesAction());
     actions.register(SiteActions.setStudyTimeAction());
     actions.register(SiteActions.setConfidenceAction());
+    actions.register(SiteActions.setFocusAction());
   }
 
   /**
@@ -25,7 +26,7 @@ class SiteActions {
   static readStateAction() {
     return {
       name: "get_site_state",
-      description: "Read the planner: the exam calendar for 2027 (id, name, date, session), the visitor's chosen courses, exam order, exams that share a session, weekly study plan, study hours and the links to the practice desks for AP Calculus AB/BC and AP Physics 1. Call it before answering about exams, dates or the plan, and again in each turn that needs it: the visitor can also use the page. Changes nothing.",
+      description: "Read the planner: the exam calendar for 2027 (id, name, date, session), the visitor's chosen courses, exam order, exams that share a session, weekly study plan, study hours, focus areas (topics the visitor misses on a practice desk, which give a course extra hours) and the links to the practice desks. Call it before answering about exams, dates or the plan, and again in each turn that needs it: the visitor can also use the page. Changes nothing.",
       effect: "read",
       inputSchema: {
         type: "object",
@@ -146,6 +147,39 @@ class SiteActions {
    */
   static setConfidence(args) {
     return App.page.setConfidence(args.id, args.level);
+  }
+
+  /**
+   * Describe the write that sets a course's focus areas.
+   *
+   * :return: The action definition.
+   */
+  static setFocusAction() {
+    return {
+      name: "set_focus",
+      description: "Call it only when the visitor asks to focus on topics, for example after a desk told you their weak units. Replace one chosen course's focus areas with up to 12 short labels such as \"Unit 3: Chain rule\". The course gets extra hours in the plan. An empty list clears them. The visitor can change them on the page. Returns the new state or ok false with a reason.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["id", "topics"],
+        properties: {
+          id: {type: "string", enum: App.page.examIds(), description: "A chosen exam id from website_get_site_state."},
+          topics: {type: "array", maxItems: 12, items: {type: "string", maxLength: 80}, description: "Short topic labels. The whole list: it replaces the earlier focus areas."},
+        },
+      },
+      execute: SiteActions.setFocus,
+    };
+  }
+
+  /**
+   * Set focus areas through the page's operation.
+   *
+   * :param args: The validated arguments.
+   * :return: The new state or a refusal.
+   */
+  static setFocus(args) {
+    return App.page.setFocus(args.id, args.topics);
   }
 }
 

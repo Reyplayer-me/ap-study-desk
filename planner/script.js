@@ -16,6 +16,8 @@ class PlannerPage {
     this.hoursPerWeek = 8;
     this.startDate = null;
     this.confidence = {};
+    // Topics a practice desk says the student misses: {examId: [label]}.
+    this.focus = {};
     // Tests replace this to pin the date.
     this.clock = PlannerPage.systemToday;
     // The page sets this to redraw itself when the assistant changes the state.
@@ -71,6 +73,7 @@ class PlannerPage {
     const start = this.planStart();
     const ids = [...this.courses];
     const desks = Object.values(Config.DESKS).map((desk) => ({name: desk.name, url: desk.url, courses: desk.courses}));
+    const plan = Planner.plan({ids: ids, today: start, hoursPerWeek: this.hoursPerWeek, confidence: this.confidence, focus: this.chosenFocus()});
     return {
       version: this.version,
       today: this.clock(),
@@ -78,12 +81,15 @@ class PlannerPage {
       hoursPerWeek: this.hoursPerWeek,
       chosenCourses: ids,
       confidence: {...this.confidence},
+      focus: this.chosenFocus(),
       schedule: Planner.schedule(ids, start),
       conflicts: Planner.conflicts(ids),
-      plan: Planner.plan({ids: ids, today: start, hoursPerWeek: this.hoursPerWeek, confidence: this.confidence}),
+      plan: plan,
+      courseTotals: Planner.courseTotals(plan),
       courseDesks: desks,
       catalog: ApData.EXAMS.map((exam) => ({id: exam.id, name: exam.name, date: exam.date, session: exam.session})),
       calendarSource: ApData.SOURCE,
+      focusNote: "Focus areas come from the practice desks (topics the student missed). A course with focus areas gets extra hours.",
       note: "Exam sessions are morning and afternoon; most US schools start at 8 am and 12 pm local time. Students confirm start times with their school and on College Board's site.",
     };
   }
@@ -135,6 +141,69 @@ class PlannerPage {
     this.startDate = startDate || null;
     this.changed();
     return this.getState();
+  }
+
+  /**
+   * The focus areas of the chosen courses only.
+   *
+   * :return: {examId: [label]}.
+   */
+  chosenFocus() {
+    const out = {};
+    for (const id of this.courses) {
+      if (this.focus[id] && this.focus[id].length) {
+        out[id] = [...this.focus[id]];
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Replace the focus areas of one chosen course. An empty list clears them.
+   *
+   * :param id: A chosen exam id.
+   * :param topics: Up to 12 short labels such as "Unit 3: Chain rule".
+   * :return: The new state, or {ok: false, reason, field}.
+   */
+  setFocus(id, topics) {
+    if (!this.courses.includes(id)) {
+      return {ok: false, reason: `"${id}" is not one of the chosen courses. Choose it first.`, field: "id"};
+    }
+    if (!Array.isArray(topics) || topics.length > Planner.MAX_FOCUS_PER_COURSE || topics.some((t) => typeof t !== "string")) {
+      return {ok: false, reason: `Focus areas must be a list of at most ${Planner.MAX_FOCUS_PER_COURSE} short texts.`, field: "topics"};
+    }
+    const labels = topics.map(Planner.cleanLabel).filter(Boolean);
+    this.focus = {...this.focus, [id]: []};
+    this.focus = Planner.addFocus(this.focus, id, labels);
+    this.changed();
+    return this.getState();
+  }
+
+  /**
+   * Take in the weak spots a practice desk sent. Courses the student has not chosen yet
+   * are chosen, since they are practising them.
+   *
+   * :param items: Checked items from Planner.parseHandoff: [{courses, label}].
+   * :return: The number of labels added and the courses that were newly chosen.
+   */
+  addFocusFromDesk(items) {
+    let added = 0;
+    const newCourses = [];
+    let focus = this.focus;
+    for (const item of items) {
+      for (const id of item.courses) {
+        if (!this.courses.includes(id)) {
+          this.courses = [...this.courses, id];
+          newCourses.push(id);
+        }
+        const before = (focus[id] || []).length;
+        focus = Planner.addFocus(focus, id, [item.label]);
+        added += (focus[id] || []).length - before;
+      }
+    }
+    this.focus = focus;
+    this.changed();
+    return {added: added, newCourses: newCourses};
   }
 
   /**
@@ -198,7 +267,9 @@ class View {
     View.renderChoices(state);
     View.renderConflicts(state);
     View.renderSchedule(state);
+    View.renderConfidence(state);
     View.renderPlan(state);
+    View.renderFocus(state);
     document.getElementById("hours").value = String(state.hoursPerWeek);
     document.getElementById("start-date").value = App.page.startDate || "";
     document.getElementById("today-note").textContent = `Today is ${View.day(state.today)}. The plan starts ${View.day(state.planStart)}.`;
@@ -293,6 +364,64 @@ class View {
   }
 
   /**
+   * Draw one confidence menu per chosen course, so the plan can give weak courses more time.
+   *
+   * :param state: The page state.
+   */
+  static renderConfidence(state) {
+    const box = document.getElementById("confidence");
+    if (!state.chosenCourses.length) {
+      box.replaceChildren(View.el("p", "Choose your exams first.", "muted"));
+      return;
+    }
+    const rows = state.chosenCourses.map((id) => {
+      const exam = state.catalog.find((item) => item.id === id);
+      const label = View.el("label", undefined, "exam");
+      const menu = document.createElement("select");
+      for (const [value, text] of [[1, "Needs work"], [2, "Okay"], [3, "Strong"]]) {
+        menu.append(new Option(text, String(value)));
+      }
+      menu.value = String(state.confidence[id] || 2);
+      menu.addEventListener("change", () => {
+        App.page.setConfidence(id, Number(menu.value));
+        View.save();
+      });
+      label.append(View.el("span", `${exam.name}: `), menu);
+      return label;
+    });
+    box.replaceChildren(...rows);
+  }
+
+  /**
+   * Draw the focus areas that practice desks sent, with a way to clear each course's list.
+   *
+   * :param state: The page state.
+   */
+  static renderFocus(state) {
+    const box = document.getElementById("focus");
+    const ids = Object.keys(state.focus);
+    if (!ids.length) {
+      box.replaceChildren(View.el("p", "No focus areas yet. Practise on an AP desk; topics you miss can be sent here, and those courses get extra hours.", "muted"));
+      return;
+    }
+    const nodes = [View.el("p", "Focus areas from the practice desks. These courses get extra hours in the plan.")];
+    for (const id of ids) {
+      const exam = state.catalog.find((item) => item.id === id);
+      const line = View.el("p");
+      line.append(View.el("strong", `${exam.name}: `), View.el("span", state.focus[id].join("; ") + " "));
+      const clear = View.el("button", "Clear", "secondary");
+      clear.type = "button";
+      clear.addEventListener("click", () => {
+        App.page.setFocus(id, []);
+        View.save();
+      });
+      line.append(clear);
+      nodes.push(line);
+    }
+    box.replaceChildren(...nodes);
+  }
+
+  /**
    * Draw the weekly plan.
    *
    * :param state: The page state.
@@ -335,35 +464,107 @@ class View {
       body.append(row);
     });
     table.append(body);
+    const totals = Planner.courseTotals(state.plan);
+    const foot = View.el("tr");
+    foot.append(View.el("td", "Total"), View.el("td", ""));
+    for (const name of names) {
+      const row = totals.find((item) => item.name === name);
+      foot.append(View.el("td", row ? `${row.hours} h` : "–"));
+    }
+    foot.append(View.el("td", `${state.plan.totalHours} h`));
+    table.append(View.el("tfoot"));
+    table.querySelector("tfoot").append(foot);
     const wrap = View.el("div", undefined, "plan-wrap");
     wrap.append(table);
     box.replaceChildren(View.el("p", `${state.plan.totalHours} study hours in ${state.plan.weeks.length} weeks.`), wrap);
   }
 
   /**
-   * Remember the chosen exams in this browser only. It may fail, and the page works
+   * Remember the visitor's choices in this browser only. It may fail, and the page works
    * without it.
    */
   static save() {
     try {
-      localStorage.setItem("ap-planner-courses", JSON.stringify(App.page.courses));
+      const page = App.page;
+      localStorage.setItem("ap-planner-v2", JSON.stringify({courses: page.courses, hoursPerWeek: page.hoursPerWeek, startDate: page.startDate, confidence: page.confidence, focus: page.focus}));
     } catch (error) {
       // A private window or blocked storage: nothing to do.
     }
   }
 
   /**
-   * Restore the exams chosen on an earlier visit.
+   * Restore the choices from an earlier visit. Anything malformed is ignored.
    */
   static restore() {
     try {
-      const saved = JSON.parse(localStorage.getItem("ap-planner-courses") || "[]");
-      if (Array.isArray(saved) && saved.every((id) => Planner.exam(id))) {
-        App.page.setCourses(saved);
+      let saved = JSON.parse(localStorage.getItem("ap-planner-v2") || "null");
+      if (!saved) {
+        // The first version of the page saved only the exams.
+        saved = {courses: JSON.parse(localStorage.getItem("ap-planner-courses") || "[]")};
+      }
+      if (!saved || typeof saved !== "object") {
+        return;
+      }
+      const page = App.page;
+      if (Array.isArray(saved.courses) && saved.courses.every((id) => Planner.exam(id))) {
+        page.setCourses(saved.courses);
+      }
+      if (typeof saved.hoursPerWeek === "number" && page.setStudyTime(saved.hoursPerWeek, Planner.isDate(saved.startDate) ? saved.startDate : null).ok === false) {
+        page.setStudyTime(8, null);
+      }
+      for (const [id, level] of Object.entries(saved.confidence || {})) {
+        page.setConfidence(id, level);
+      }
+      for (const [id, labels] of Object.entries(saved.focus || {})) {
+        if (Planner.exam(id) && Array.isArray(labels)) {
+          page.focus = Planner.addFocus(page.focus, id, labels.filter((l) => typeof l === "string").map(Planner.cleanLabel).filter(Boolean));
+        }
       }
     } catch (error) {
       // No saved choice: start empty.
     }
+  }
+
+  /**
+   * Take in a weak-spot list from the link a practice desk opened this page with, then
+   * remove it from the address bar so a reload does not add it again.
+   */
+  static takeHandoff() {
+    if (typeof location === "undefined" || !location.hash) {
+      return;
+    }
+    const result = Planner.parseHandoff(location.hash);
+    const note = document.getElementById("focus-note");
+    try {
+      history.replaceState(null, "", location.pathname + location.search);
+    } catch (error) {
+      // Not critical.
+    }
+    if (!result.ok) {
+      return;
+    }
+    const done = App.page.addFocusFromDesk(result.items);
+    View.save();
+    const names = done.newCourses.map((id) => Planner.exam(id).name);
+    note.textContent = `Added ${done.added} weak spot${done.added === 1 ? "" : "s"} from a practice desk to your plan.` + (names.length ? ` Also added to your exams: ${names.join(", ")}.` : "");
+  }
+
+  /**
+   * Download the chosen exam dates as a calendar file.
+   */
+  static downloadCalendar() {
+    const ids = App.page.courses;
+    if (!ids.length) {
+      document.getElementById("time-error").textContent = "Choose at least one exam first.";
+      return;
+    }
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+    const url = URL.createObjectURL(new Blob([Planner.ics(ids, stamp)], {type: "text/calendar"}));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ap-exams-2027.ics";
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   /**
@@ -374,17 +575,31 @@ class View {
     const result = App.page.setStudyTime(hours, document.getElementById("start-date").value);
     document.getElementById("time-error").textContent = result.ok === false ? result.reason : "";
     View.render();
+    View.save();
   }
 
   /**
    * Wire the form controls and draw the page for the first time.
    */
   static init() {
-    App.page.onChange = View.render;
     document.getElementById("hours").addEventListener("change", View.applyTime);
     document.getElementById("start-date").addEventListener("change", View.applyTime);
+    document.getElementById("download-ics").addEventListener("click", View.downloadCalendar);
+    document.getElementById("print-plan").addEventListener("click", () => window.print());
+    // Restore before listening for changes, so loading does not overwrite what was saved.
     View.restore();
+    View.takeHandoff();
+    App.page.onChange = () => {
+      View.render();
+      View.save();
+    };
     View.render();
+    // A link opened in a tab that already shows this page changes only the hash.
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("hashchange", () => {
+        View.takeHandoff();
+      });
+    }
   }
 }
 

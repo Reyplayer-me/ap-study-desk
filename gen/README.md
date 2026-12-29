@@ -12,3 +12,10 @@ that turns LaTeX in AI replies into plain text (`delatex_patch.py`).
 
 After a build, run `node --test tests/*.test.mjs` in each desk and the skill's
 `scripts/build_network.mjs` on each `.hocon`, as shown at the top of each `.hocon` file.
+
+## Weak spots and the planner link
+
+`weak.js` (in `shared.js.txt`) records which topics a visitor misses, in that desk's own browser
+storage. The desk's "Add these to my AP Planner plan" button opens the planner with the list in
+the link (`#focus=...`). A link is used because browsers keep each site's storage apart, so the
+planner cannot read a desk's storage. The planner checks every field of the link before use.

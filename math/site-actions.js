@@ -7,7 +7,7 @@ class SiteActions {
   static registerActions(actions) {
     actions.register({
       name: "get_site_state",
-      description: "Read the practice desk: its courses with unit names and College Board exam weight ranges, the practice topics, the problem now on the page (never its answer), the last result and the visitor's score. Call it before answering about units, weights or practice, and again in each turn that needs it: the visitor can also use the page. Changes nothing.",
+      description: "Read the practice desk: its courses with unit names and College Board exam weight ranges, the practice topics, the problem now on the page (never its answer), the last result, the visitor's score and their weakSpots (topics they miss most). Call it before answering about units, weights or practice, and again in each turn that needs it: the visitor can also use the page. Changes nothing.",
       effect: "read",
       inputSchema: {type: "object", properties: {}, additionalProperties: false},
       execute: () => App.page.getState(),

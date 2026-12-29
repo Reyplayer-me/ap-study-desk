@@ -37,6 +37,8 @@ def hocon(key, desk):
         "- Write all math in plain text with Unicode symbols, never LaTeX. Do not use dollar signs, backslashes, braces, or ^ for powers. Examples: x², √58.8, ½, 4/3, π, and ∫ from 0 to 2 of (2x − x²) dx.\n"
         "- When you explain a calculation, write each step on its own line in plain text, such as: area = 4 − 8/3 = 4/3.\n"
         "- When the visitor brings their own question, from homework, a textbook or one they typed, explain it step by step in plain text: name the idea first, then each step on its own line, then the result. This is allowed and is not a practice problem. Do not call website_new_problem for it. Tell the visitor once that this explanation is the assistant's own and the site's code has not checked it, so they should confirm it with their teacher or textbook. If the question is missing a number or a condition, ask for it before solving. Afterwards offer a similar checked practice problem from the site.\n"
+        "- Problems, answers and answer checks are made by the site's code, not by you. Say so if the visitor asks how it works.\n"
+        "- The state has weakSpots: topics the visitor has missed most. When they ask what to review, name them from the state. The page's button 'Add these to my AP Planner plan' sends them to the planner; you cannot press it, so point to it.\n"
         "- Weights are College Board ranges, not promises about the exam.\n"
         "{cruse_rules}\n"
     )
@@ -134,6 +136,55 @@ def manifest(key, desk):
         "actions": {"version": 1, "module": "./site-actions.js", "bridge": "./bridge/action-bridge.html", "agentTools": ["get_site_state", "new_problem", "check_answer", "check_problem"]},
     }
 
+WEAK_TESTS = r'''// The weak-spot list and the link that carries it to the planner.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Weak } from "../weak.js";
+
+const topics = [
+  {id: "a", unit: 1, courses: ["c1"], title: "Alpha"},
+  {id: "b", unit: 2, courses: ["c1", "c2"], title: "Beta"},
+  {id: "c", unit: 3, courses: ["c2"], title: "Gamma"},
+];
+
+test("a missed topic becomes weak and a mostly right topic does not", () => {
+  let stats = {};
+  stats = Weak.record(stats, "a", false);
+  stats = Weak.record(stats, "b", true);
+  stats = Weak.record(stats, "b", true);
+  stats = Weak.record(stats, "b", false);
+  const spots = Weak.spots(stats, topics);
+  assert.deepEqual(spots.map((s) => s.topic), ["a"]);
+  assert.equal(spots[0].label, "Unit 1: Alpha");
+});
+
+test("getting a weak topic right later can clear it", () => {
+  let stats = Weak.record({}, "a", false);
+  stats = Weak.record(Weak.record(stats, "a", true), "a", true);
+  assert.deepEqual(Weak.spots(stats, topics), []);
+});
+
+test("the worst topic comes first", () => {
+  let stats = {};
+  for (let i = 0; i < 3; i += 1) stats = Weak.record(stats, "c", false);
+  stats = Weak.record(stats, "a", false);
+  assert.deepEqual(Weak.spots(stats, topics).map((s) => s.topic), ["c", "a"]);
+});
+
+test("saved data that is broken is dropped", () => {
+  const clean = Weak.clean({a: {tried: 2, missed: 1}, b: {tried: 1, missed: 5}, c: "x", zzz: {tried: 1, missed: 1}}, topics);
+  assert.deepEqual(clean, {a: {tried: 2, missed: 1}});
+  assert.deepEqual(Weak.clean(null, topics), {});
+});
+
+test("the planner link carries labels and course ids", () => {
+  const link = Weak.plannerLink(Weak.spots(Weak.record({}, "b", false), topics), "https://x.test/");
+  assert.ok(link.startsWith("https://x.test/#focus="));
+  const data = JSON.parse(decodeURIComponent(link.split("#focus=")[1]));
+  assert.deepEqual(data, {v: 1, items: [{courses: ["c1", "c2"], label: "Unit 2: Beta"}]});
+});
+'''
+
 TESTS = r'''// Checks every practice topic: each answer is computed, readable, graded and not NaN.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -201,6 +252,7 @@ def build(key):
     shutil.copytree(os.path.join(SKILL, "runtime"), os.path.join(d, "runtime"))
     apply_delatex_patch(os.path.join(d, "runtime", "ui.js"))
     write(os.path.join(d, "tests", "problems.test.mjs"), TESTS)
+    write(os.path.join(d, "tests", "weak.test.mjs"), WEAK_TESTS)
     write(os.path.join(d, f"{NETS[key]}.hocon"), hocon(key, desk))
     write(os.path.join(d, "agent-manifest.json"), json.dumps(manifest(key, desk), indent=2, ensure_ascii=False) + "\n")
     write(os.path.join(d, "links.json"), json.dumps({"version": 1, "networks": {NETS[key]: {}}}, indent=2) + "\n")
